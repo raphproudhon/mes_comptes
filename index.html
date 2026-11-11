@@ -150,6 +150,16 @@
   .table{width:100%; border-collapse:collapse; font-size:14px;}
   .table td{padding:8px 4px; border-bottom:1px solid var(--line); vertical-align:middle;}
   .table input{padding:7px 9px;}
+  .syncpill{display:flex; align-items:center; gap:7px; background:none; border:1px solid var(--line); border-radius:99px;
+    padding:5px 11px; font-size:12.5px; color:var(--muted); cursor:pointer; white-space:nowrap;}
+  .syncpill:hover{color:var(--ink); border-color:var(--ink);}
+  .syncpill i{width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0;}
+  .syncpill[data-s="ok"] i{background:var(--ok);}
+  .syncpill[data-s="sync"] i{background:var(--accent); animation:pulse 1s infinite alternate;}
+  .syncpill[data-s="err"] i,.syncpill[data-s="offline"] i{background:var(--bad);}
+  @keyframes pulse{to{opacity:.3;}}
+  @media (max-width:720px){ .syncpill{order:2;} }
+  .note{font-size:13.5px; margin-top:10px; padding:10px 12px; border-radius:9px; background:var(--soft);}
 </style>
 </head>
 <body>
@@ -157,6 +167,7 @@
 <header class="top">
   <div class="wrap">
     <div class="title"><i></i>Mes comptes</div>
+    <button class="syncpill" id="sync-pill" data-goto="settings" data-s="off"><i></i><span>Non synchronisé</span></button>
     <nav class="tabs" role="tablist">
       <button role="tab" data-view="dash" aria-selected="true">Tableau de bord</button>
       <button role="tab" data-view="ops" aria-selected="false">Opérations</button>
@@ -243,9 +254,26 @@
   <!-- ===== Réglages ===== -->
   <section class="view settings" id="v-settings">
     <div class="spread"><h2>Réglages</h2></div>
+    <div class="card" id="sync-card">
+      <h3>Synchronisation entre appareils</h3>
+      <div id="sync-out">
+        <p>Connectez-vous avec la même adresse email sur votre ordinateur et votre téléphone : vos comptes y seront identiques et se mettront à jour en direct. Sans connexion, tout reste uniquement sur cet appareil.</p>
+        <form id="sync-login" class="row" style="flex-wrap:nowrap">
+          <input type="email" name="email" required placeholder="votre@email.fr" autocomplete="email" aria-label="Adresse email">
+          <button class="btn" style="flex-shrink:0">Recevoir le lien</button>
+        </form>
+        <div class="note" id="sync-msg" hidden></div>
+      </div>
+      <div id="sync-in" hidden>
+        <p>Connecté avec <b id="sync-email" style="color:var(--ink)"></b>. Les modifications sont envoyées automatiquement et restent disponibles hors ligne.</p>
+        <p id="sync-last"></p>
+        <div class="row"><button class="btn ghost" id="sync-now">Synchroniser maintenant</button><button class="btn ghost" id="sync-logout">Se déconnecter</button></div>
+      </div>
+      <p id="sync-na" hidden>Synchronisation indisponible : le fichier <code>config.js</code> est absent ou la page est ouverte depuis le disque (<code>file://</code>).</p>
+    </div>
     <div class="card">
-      <h3>Où sont mes données ?</h3>
-      <p>Tout est enregistré dans ce navigateur, sur cet appareil. Rien n'est envoyé sur un serveur. Pensez à exporter une sauvegarde de temps en temps, et importez-la pour retrouver vos comptes sur un autre appareil.</p>
+      <h3>Sauvegarde</h3>
+      <p>Une copie de toutes vos données dans un fichier, à garder de côté ou à réimporter plus tard.</p>
       <div class="row"><button class="btn" id="backup">Exporter une sauvegarde (JSON)</button><label class="btn ghost" style="margin:0">Importer une sauvegarde<input type="file" id="restore" accept=".json,application/json" hidden></label></div>
     </div>
     <div class="card">
@@ -354,7 +382,15 @@
 
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { S = fresh(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Enregistrement impossible dans ce navigateur'); } };
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Enregistrement impossible dans ce navigateur'); } };
+  // chaque modification est horodatée : c'est ce qui départage deux appareils
+  const save = () => { S.updatedAt = Date.now(); persist(); SY.dirty = true; saveSY(); schedulePush(); };
+
+  // état de synchro propre à cet appareil : dernière version d'accord avec le serveur, et modifs locales pas encore envoyées
+  const SY_KEY = KEY + '-sync';
+  const SY = {lastSynced:0, dirty:false};
+  try { Object.assign(SY, JSON.parse(localStorage.getItem(SY_KEY)) || {}); } catch {}
+  const saveSY = () => { try { localStorage.setItem(SY_KEY, JSON.stringify(SY)); } catch {} };
 
   let month = ym(today());
   let view = 'dash';
@@ -719,7 +755,7 @@
   try { applyTheme(localStorage.getItem(KEY + '-theme') || ''); } catch {}
   $('#theme').addEventListener('change', e => { applyTheme(e.target.value); try { localStorage.setItem(KEY + '-theme', e.target.value); } catch {} });
   $('#wipe').addEventListener('click', () => {
-    if (!confirm('Effacer définitivement tous les comptes et opérations de ce navigateur ?')) return;
+    if (!confirm(user ? 'Effacer définitivement tous les comptes et opérations, sur tous vos appareils ?' : 'Effacer définitivement tous les comptes et opérations de ce navigateur ?')) return;
     S = fresh(); save(); render(); toast('Données effacées');
   });
   $('#demo').addEventListener('click', () => {
@@ -758,7 +794,116 @@
     if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && !document.querySelector('dialog[open]')){ e.preventDefault(); openTx(); }
   });
 
+  // ---------- synchronisation (Supabase) ----------
+  // Une ligne par utilisateur dans la table mes_comptes : { user_id, data (tout l'état), updated_at }.
+  // Le navigateur garde sa copie locale ; la plus récente des deux l'emporte (S.updatedAt).
+  const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/+esm';
+  const TABLE = 'mes_comptes';
+  let sb = null, user = null, channel = null, pushTimer = null, chain = Promise.resolve();
+  const LABELS = {off:'Non synchronisé', sync:'Synchronisation…', ok:'Synchronisé', offline:'Hors ligne', err:'Erreur de synchro'};
+  function setStatus(s, err){
+    const p = $('#sync-pill'); p.dataset.s = s; $('span', p).textContent = LABELS[s];
+    if (err) console.error('synchro', err);
+    if (s === 'ok') $('#sync-last').textContent = 'Dernière synchronisation : ' + new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+  }
+  // une seule opération réseau à la fois, dans l'ordre
+  const queue = fn => (chain = chain.then(fn).catch(e => setStatus(navigator.onLine ? 'err' : 'offline', e)));
+  function schedulePush(){
+    if (!user) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => queue(pull), 1200);
+  }
+  function applyRemote(remote, quiet){
+    S = remote; persist();
+    SY.lastSynced = remote.updatedAt || 0; SY.dirty = false; saveSY();
+    render(); setStatus('ok');
+    if (!quiet) toast('Mis à jour depuis un autre appareil');
+  }
+  async function push(){
+    setStatus('sync');
+    const at = S.updatedAt || (S.updatedAt = Date.now());
+    const {error} = await sb.from(TABLE).upsert({user_id:user.id, data:S, updated_at:new Date().toISOString()});
+    if (error) return setStatus(navigator.onLine ? 'err' : 'offline', error);
+    SY.lastSynced = at;
+    if ((S.updatedAt || 0) === at) SY.dirty = false; // sinon une modif est arrivée pendant l'envoi : elle partira au prochain tour
+    saveSY(); setStatus('ok');
+    if (SY.dirty) schedulePush();
+  }
+  // compare la version en ligne avec la locale et fait ce qu'il faut : rien, récupérer, ou envoyer
+  async function pull(){
+    if (!user) return;
+    if (document.querySelector('dialog[open]')) return; // pas de remplacement pendant une saisie : on reprend à la fermeture
+    if (!navigator.onLine) return setStatus('offline');
+    setStatus('sync');
+    const {data, error} = await sb.from(TABLE).select('data').eq('user_id', user.id).maybeSingle();
+    if (error) return setStatus(navigator.onLine ? 'err' : 'offline', error);
+    const remote = data && data.data;
+    const local = S.updatedAt || 0;
+    if (!remote) return push(); // premier appareil connecté
+    const rAt = remote.updatedAt || 0;
+    if (rAt === local){ SY.lastSynced = rAt; SY.dirty = false; saveSY(); return setStatus('ok'); }
+    if (!SY.lastSynced){
+      // premier passage sur cet appareil : ne rien écraser sans demander
+      if (S.tx.length && !confirm('Des comptes sont déjà enregistrés en ligne.\n\nOK : les récupérer sur cet appareil (les données locales seront remplacées).\nAnnuler : garder celles de cet appareil et remplacer les données en ligne.')) return push();
+      return applyRemote(remote, true);
+    }
+    const remoteChanged = rAt !== SY.lastSynced;
+    if (remoteChanged && SY.dirty) return rAt > local ? applyRemote(remote) : push(); // modifié des deux côtés : le plus récent gagne
+    if (remoteChanged) return applyRemote(remote);
+    if (SY.dirty) return push();
+    setStatus('ok');
+  }
+  function showSyncUI(){
+    $('#sync-out').hidden = !!user || !sb;
+    $('#sync-in').hidden = !user;
+    $('#sync-na').hidden = !!sb;
+    if (user) $('#sync-email').textContent = user.email || '';
+  }
+  function onUser(){
+    showSyncUI();
+    if (channel){ sb.removeChannel(channel); channel = null; }
+    if (!user) return setStatus('off');
+    // en direct : une modif sur le téléphone arrive sur l'ordinateur sans recharger
+    channel = sb.channel('mes-comptes-' + user.id)
+      .on('postgres_changes', {event:'*', schema:'public', table:TABLE, filter:'user_id=eq.' + user.id}, () => queue(pull))
+      .subscribe();
+    queue(pull);
+  }
+  async function initSync(){
+    let cfg;
+    try {
+      cfg = await import('./config.js');
+      if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw 0;
+      const {createClient} = await import(SUPABASE_JS);
+      sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    } catch (e) { sb = null; showSyncUI(); return setStatus('off'); }
+    showSyncUI();
+    sb.auth.onAuthStateChange((event, session) => {
+      const u = session && session.user || null;
+      if ((u && u.id) === (user && user.id)) return;
+      if (user && !u){ SY.lastSynced = 0; saveSY(); } // déconnexion : la prochaine connexion redemandera
+      user = u;
+      setTimeout(onUser, 0); // hors du callback d'auth, qui ne doit pas appeler Supabase lui-même
+    });
+  }
+  $('#sync-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = $('button', f), msg = $('#sync-msg');
+    btn.disabled = true;
+    const {error} = await sb.auth.signInWithOtp({email:f.email.value.trim(), options:{emailRedirectTo:location.href.split('#')[0], shouldCreateUser:false}});
+    btn.disabled = false; msg.hidden = false;
+    if (error){ console.error('connexion', error); msg.textContent = error.status === 429 ? 'Trop de demandes : réessayez dans une minute.' : 'Envoi impossible. Vérifiez l\'adresse : seul un compte déjà autorisé peut se connecter.'; return; }
+    msg.textContent = 'Lien envoyé. Ouvrez l\'email sur cet appareil et cliquez dessus pour vous connecter.';
+  });
+  $('#sync-now').addEventListener('click', () => queue(pull));
+  $('#sync-logout').addEventListener('click', async () => { await sb.auth.signOut(); toast('Déconnecté : les données restent sur cet appareil'); });
+  addEventListener('online', () => queue(pull));
+  addEventListener('offline', () => user && setStatus('offline'));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') queue(pull); });
+  $$('dialog').forEach(d => d.addEventListener('close', () => user && queue(pull)));
+
   render();
+  initSync();
 })();
 </script>
 </body>
