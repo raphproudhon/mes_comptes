@@ -267,6 +267,7 @@
       <div id="sync-in" hidden>
         <p>Connecté avec <b id="sync-email" style="color:var(--ink)"></b>. Les modifications sont envoyées automatiquement et restent disponibles hors ligne.</p>
         <p id="sync-last"></p>
+        <div class="note" id="sync-err" hidden style="color:var(--bad)"></div>
         <div class="row"><button class="btn ghost" id="sync-now">Synchroniser maintenant</button><button class="btn ghost" id="sync-logout">Se déconnecter</button></div>
       </div>
       <p id="sync-na" hidden>Synchronisation indisponible : le fichier <code>config.js</code> est absent ou la page est ouverte depuis le disque (<code>file://</code>).</p>
@@ -804,7 +805,20 @@
   function setStatus(s, err){
     const p = $('#sync-pill'); p.dataset.s = s; $('span', p).textContent = LABELS[s];
     if (err) console.error('synchro', err);
+    const box = $('#sync-err');
+    box.hidden = s !== 'err';
+    if (s === 'err') box.textContent = explain(err);
     if (s === 'ok') $('#sync-last').textContent = 'Dernière synchronisation : ' + new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+  }
+  // traduit l'erreur Supabase en cause et en solution
+  function explain(err){
+    const code = err && err.code || '', msg = err && (err.message || String(err)) || 'inconnue';
+    if (code === 'PGRST205' || code === '42P01' || /could not find the table|does not exist/i.test(msg))
+      return 'La table « mes_comptes » n\'existe pas encore dans Supabase. Exécutez le script supabase.sql dans le SQL Editor (étape 2), puis cliquez sur « Synchroniser maintenant ».';
+    if (code === '42501' || /permission denied|row-level security/i.test(msg))
+      return 'Supabase refuse l\'accès à la table « mes_comptes ». Relancez le script supabase.sql en entier dans le SQL Editor, puis cliquez sur « Synchroniser maintenant ».';
+    if (/fetch|network/i.test(msg)) return 'Supabase est injoignable pour le moment. Vérifiez la connexion internet.';
+    return 'Erreur Supabase' + (code ? ' (' + code + ')' : '') + ' : ' + msg;
   }
   // une seule opération réseau à la fois, dans l'ordre
   const queue = fn => (chain = chain.then(fn).catch(e => setStatus(navigator.onLine ? 'err' : 'offline', e)));
