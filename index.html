@@ -900,13 +900,26 @@
       setTimeout(onUser, 0); // hors du callback d'auth, qui ne doit pas appeler Supabase lui-même
     });
   }
+  // traduit le refus de Supabase, avec le détail technique pour s'y retrouver
+  function loginError(error){
+    const code = error.code || '', m = error.message || '';
+    const detail = ' (' + [error.status, code || m].filter(Boolean).join(' · ') + ')';
+    if (error.status === 429 || /rate.?limit/i.test(code + m))
+      return 'Trop de demandes de lien : attendez quelques minutes avant de réessayer.' + detail;
+    if (/otp_disabled|signup|not allowed|user not found/i.test(code + m))
+      return 'Cette adresse n\'a pas encore de compte dans le projet Supabase de l\'app. Créez-le dans Supabase → Authentication → Users → Add user (cochez « Auto Confirm User »), puis réessayez.' + detail;
+    if (/email_provider_disabled|provider/i.test(code + m))
+      return 'La connexion par email est désactivée dans Supabase : activez-la dans Authentication → Sign In / Providers → Email.' + detail;
+    if (/invalid/i.test(code + m)) return 'Adresse email invalide.' + detail;
+    return 'Envoi impossible.' + detail;
+  }
   $('#sync-login').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, btn = $('button', f), msg = $('#sync-msg');
     btn.disabled = true;
     const {error} = await sb.auth.signInWithOtp({email:f.email.value.trim(), options:{emailRedirectTo:location.href.split('#')[0], shouldCreateUser:false}});
     btn.disabled = false; msg.hidden = false;
-    if (error){ console.error('connexion', error); msg.textContent = error.status === 429 ? 'Trop de demandes : réessayez dans une minute.' : 'Envoi impossible. Vérifiez l\'adresse : seul un compte déjà autorisé peut se connecter.'; return; }
+    if (error){ console.error('connexion', error); msg.textContent = loginError(error); return; }
     msg.textContent = 'Lien envoyé. Ouvrez l\'email sur cet appareil et cliquez dessus pour vous connecter.';
   });
   $('#sync-now').addEventListener('click', () => queue(pull));
