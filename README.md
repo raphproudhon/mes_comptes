@@ -2,7 +2,7 @@
 
 Web app personnelle pour suivre ses comptes, ses dépenses et ses budgets.
 
-Un seul fichier HTML, sans dépendance ni serveur : **les données restent dans le navigateur** (`localStorage`) et ne sont envoyées nulle part.
+Un seul fichier HTML, sans build. Les données sont enregistrées dans le navigateur (`localStorage`) et, si l'on se connecte, **synchronisées entre appareils** (ordinateur, téléphone) via Supabase.
 
 ## Fonctionnalités
 
@@ -11,19 +11,40 @@ Un seul fichier HTML, sans dépendance ni serveur : **les données restent dans 
 - **Budgets** : plafond mensuel par catégorie avec suivi du dépassement.
 - **Comptes multiples** : courant, épargne, espèces, carte, investissement.
 - **Import de relevés bancaires CSV** (séparateur `;` ou `,`, montant ou débit/crédit, dates JJ/MM/AAAA ou AAAA-MM-JJ), doublons ignorés.
+- **Synchronisation entre appareils** : connexion par lien magique, mises à jour en direct, fonctionne hors ligne.
 - **Sauvegarde / restauration JSON**, export CSV, thème clair/sombre.
 
 ## Utilisation
 
-- En local : ouvrir `index.html` dans un navigateur.
+- En local : ouvrir `index.html` dans un navigateur (la synchronisation demande un serveur, par ex. `python3 -m http.server`).
 - En ligne : *Settings → Pages → Deploy from a branch → `main` / root*.
 
-Les données étant propres à chaque navigateur, exporter une sauvegarde depuis **Réglages** pour passer d'un appareil à l'autre.
+Sans connexion, les données restent propres à chaque navigateur. Pour les retrouver partout, se connecter dans **Réglages → Synchronisation** avec la même adresse email sur chaque appareil.
+
+## Synchronisation — mise en route (une seule fois)
+
+L'app utilise le même projet Supabase que l'espace client de raphproudhon.fr.
+
+1. **Créer la table** : Supabase → **SQL Editor** → **New query** → coller le contenu de [`supabase.sql`](supabase.sql) → **Run**.
+2. **Autoriser l'adresse du site** : **Authentication → URL Configuration → Redirect URLs** → ajouter l'adresse où l'app est en ligne, par exemple `https://raphproudhon.github.io/mes_comptes/`. Sans ça, le lien de connexion renverrait vers l'espace client.
+3. Ouvrir l'app → **Réglages** → saisir son email → cliquer sur le lien reçu, **sur l'appareil à connecter**. À refaire une fois par appareil.
+
+Les inscriptions libres étant désactivées sur le projet, seuls les comptes déjà créés dans Supabase peuvent se connecter.
+
+### Fonctionnement
+
+- Chaque utilisateur a une ligne dans la table `mes_comptes` contenant tout son état en JSON ; le RLS empêche quiconque d'autre de la lire.
+- Chaque modification est enregistrée localement puis envoyée ~1 s plus tard ; les autres appareils la reçoivent en direct (Supabase Realtime), ou au retour sur l'onglet.
+- Hors ligne, les modifications s'accumulent et partent au retour du réseau.
+- Si deux appareils ont modifié les données pendant une coupure, **la version la plus récente l'emporte**.
+- À la première connexion d'un appareil qui a déjà des données, l'app demande lesquelles garder.
 
 ## Structure
 
 ```
-index.html   l'application (HTML, CSS et JS)
-fonts/       polices Inter et Space Grotesk, servies localement
-robots.txt   exclut le site des moteurs de recherche
+index.html    l'application (HTML, CSS et JS)
+config.js     adresse et clé publique (anon) du projet Supabase
+supabase.sql  table et règles de sécurité de la synchronisation
+fonts/        polices Inter et Space Grotesk, servies localement
+robots.txt    exclut le site des moteurs de recherche
 ```
