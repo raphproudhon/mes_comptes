@@ -23,13 +23,14 @@ Sans connexion, les données restent propres à chaque navigateur. Pour les retr
 
 ## Synchronisation — mise en route (une seule fois)
 
-L'app utilise le même projet Supabase que l'espace client de raphproudhon.fr.
+L'app a son propre projet Supabase (adresse et clé publique dans `config.js`).
 
 1. **Créer la table** : Supabase → **SQL Editor** → **New query** → coller le contenu de [`supabase.sql`](supabase.sql) → **Run**.
-2. **Autoriser l'adresse du site** : **Authentication → URL Configuration → Redirect URLs** → ajouter l'adresse où l'app est en ligne, par exemple `https://raphproudhon.github.io/mes_comptes/`. Sans ça, le lien de connexion renverrait vers l'espace client.
-3. Ouvrir l'app → **Réglages** → saisir son email → cliquer sur le lien reçu, **sur l'appareil à connecter**. À refaire une fois par appareil.
+2. **Autoriser l'adresse du site** : **Authentication → URL Configuration** → mettre l'adresse où l'app est en ligne (`https://raphproudhon.github.io/mes_comptes/`) dans **Site URL** et dans **Redirect URLs**.
+3. **Créer son compte** : **Authentication → Users → Add user → Create new user**, avec son email et **Auto Confirm User** coché. L'app ne crée jamais de compte elle-même.
+4. Ouvrir l'app → **Réglages** → saisir son email → cliquer sur le lien reçu, **sur l'appareil à connecter**. À refaire une fois par appareil.
 
-Les inscriptions libres étant désactivées sur le projet, seuls les comptes déjà créés dans Supabase peuvent se connecter.
+Seuls les comptes créés à l'étape 3 peuvent se connecter.
 
 ### Fonctionnement
 
@@ -43,7 +44,7 @@ Les inscriptions libres étant désactivées sur le projet, seuls les comptes d�
 
 ```
 index.html    l'application (HTML, CSS et JS)
-config.js     adresse et clé publique (anon) du projet Supabase
+config.js     adresse et clé publique (publishable) du projet Supabase
 supabase.sql  table et règles de sécurité de la synchronisation
 fonts/        polices Inter et Space Grotesk, servies localement
 robots.txt    exclut le site des moteurs de recherche
