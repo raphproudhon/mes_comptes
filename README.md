@@ -10,6 +10,7 @@ Un seul fichier HTML, sans build. Les données sont enregistrées dans le naviga
 - **Opérations** : dépenses, revenus, virements entre comptes ; recherche et filtres ; catégorie reprise automatiquement d'après le libellé.
 - **Budgets** : plafond mensuel par catégorie avec suivi du dépassement.
 - **Opérations récurrentes** : chaque semaine, mois ou année (loyer, salaire, abonnements, virement d'épargne). Les échéances sont ajoutées automatiquement à l'ouverture de l'app, y compris celles manquées ; une modification ne touche que les échéances à venir.
+- **Objectifs d'épargne** : montant visé et date facultative ; suivi par le solde d'un compte (livret dédié) ou à la main (Ajouter / Retirer). L'app calcule ce qu'il faut mettre de côté chaque mois et, si des virements récurrents alimentent le compte, la date à laquelle l'objectif sera atteint.
 - **Comptes multiples** : courant, épargne, espèces, carte, investissement.
 - **Import de relevés bancaires CSV** (séparateur `;` ou `,`, montant ou débit/crédit, dates JJ/MM/AAAA ou AAAA-MM-JJ), doublons ignorés.
 - **Synchronisation entre appareils** : connexion par email + mot de passe ou par lien magique, mises à jour en direct, fonctionne hors ligne.

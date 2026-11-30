@@ -177,6 +177,26 @@
   .tx.rec .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px;}
   .tx.rec .top b{min-width:0;}
   @media (max-width:520px){ .tx.rec{grid-template-columns:30px 1fr 26px;} }
+  /* objectifs */
+  .cols > *{min-width:0;}
+  @media (max-width:520px){ #goal-form .cols{grid-template-columns:1fr;} }
+  .goals{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px;}
+  @media (max-width:520px){ .goals{grid-template-columns:1fr;} }
+  .goal{display:flex; flex-direction:column; gap:10px;}
+  .goal .head{display:flex; align-items:flex-start; justify-content:space-between; gap:8px;}
+  .goal .head h3{margin:0; font-size:16px;}
+  .goal .head small{display:block; color:var(--muted); font-size:12.5px; margin-top:3px;}
+  .goal .amt{font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:600;}
+  .goal .amt span{font-size:14px; color:var(--muted); font-weight:500;}
+  .goal .tr{height:10px; border-radius:99px; background:var(--track); overflow:hidden;}
+  .goal .fi{height:100%; border-radius:99px; transition:width .3s;}
+  .goal .st{font-size:13px; color:var(--muted);}
+  .goal .st b{color:var(--ink); font-weight:600;}
+  .goal .st.good{color:var(--ok);} .goal .st.warn{color:var(--bad);}
+  .goal .acts2{display:flex; gap:8px; margin-top:auto; padding-top:4px;}
+  .goal .acts2 .btn{padding:8px 12px; font-size:13px;}
+  .goal.done .fi{background:var(--ok) !important;}
+  .goal-mini{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px 22px;}
   .rec-note{font-size:12.5px; color:var(--muted); background:var(--soft); border-radius:8px; padding:8px 10px; margin-bottom:12px;}
   .note{font-size:13.5px; margin-top:10px; padding:10px 12px; border-radius:9px; background:var(--soft);}
 </style>
@@ -191,6 +211,7 @@
       <button role="tab" data-view="dash" aria-selected="true">Tableau de bord</button>
       <button role="tab" data-view="ops" aria-selected="false">Opérations</button>
       <button role="tab" data-view="budgets" aria-selected="false">Budgets</button>
+      <button role="tab" data-view="goals" aria-selected="false">Objectifs</button>
       <button role="tab" data-view="accounts" aria-selected="false">Comptes</button>
       <button role="tab" data-view="settings" aria-selected="false">Réglages</button>
     </nav>
@@ -224,6 +245,7 @@
       <div class="card"><div class="spread" style="margin-bottom:4px"><h3 style="margin:0">Dernières opérations</h3><button class="btn ghost" data-goto="ops">Tout voir</button></div><ul class="txlist" id="dash-recent"></ul></div>
       <div class="card"><h3>Comptes</h3><div id="dash-accounts"></div></div>
     </div>
+    <div class="card" style="margin-top:14px"><div class="spread" style="margin-bottom:12px"><h3 style="margin:0">Objectifs d'épargne</h3><button class="btn ghost" data-goto="goals">Tout voir</button></div><div class="goal-mini" id="dash-goals"></div></div>
   </section>
 
   <!-- ===== Opérations ===== -->
@@ -266,6 +288,12 @@
         </form>
       </div>
     </div>
+  </section>
+
+  <!-- ===== Objectifs ===== -->
+  <section class="view" id="v-goals">
+    <div class="spread"><h2>Objectifs d'épargne</h2><button class="btn" id="goal-new">Nouvel objectif</button></div>
+    <div class="goals" id="goal-list"></div>
   </section>
 
   <!-- ===== Comptes ===== -->
@@ -384,6 +412,38 @@
   </form>
 </dialog>
 
+<!-- ===== Dialogue objectif ===== -->
+<dialog id="dlg-goal">
+  <form method="dialog" id="goal-form">
+    <h3 id="goal-title">Nouvel objectif</h3>
+    <div class="field"><label for="goal-name">Nom</label><input id="goal-name" name="name" required placeholder="Ex. Vacances, fonds d'urgence…" autocomplete="off"></div>
+    <div class="cols">
+      <div class="field"><label for="goal-target">Montant visé (€)</label><input id="goal-target" name="target" inputmode="decimal" required placeholder="0,00" autocomplete="off"></div>
+      <div class="field"><label for="goal-deadline">Pour quand <span class="muted" style="font-weight:400">(facultatif)</span></label><input id="goal-deadline" name="deadline" type="month"></div>
+    </div>
+    <div class="field"><label for="goal-source">Suivi</label><select id="goal-source" name="account"></select>
+      <span class="hint" id="goal-source-hint"></span></div>
+    <div class="field" id="goal-saved-f"><label for="goal-saved">Déjà mis de côté (€)</label><input id="goal-saved" name="saved" inputmode="decimal" placeholder="0,00" autocomplete="off"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn danger" id="goal-del" hidden>Supprimer</button>
+      <button type="button" class="btn ghost" data-close>Annuler</button>
+      <button class="btn" value="save">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== Dialogue versement (objectif en suivi manuel) ===== -->
+<dialog id="dlg-contrib">
+  <form method="dialog" id="contrib-form">
+    <h3 id="contrib-title"></h3>
+    <div class="field"><label for="contrib-amount">Montant (€)</label><input id="contrib-amount" name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" data-close>Annuler</button>
+      <button class="btn" value="save" id="contrib-ok"></button>
+    </div>
+  </form>
+</dialog>
+
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -416,6 +476,7 @@
     v:1,
     accounts:[{id:uid(), name:'Compte courant', type:'courant', initial:0}],
     recurring:[],
+    goals:[],
     cats: DEFAULT_CATS.map(([name, kind, budget], i) => ({id:uid(), name, kind, budget, color:PALETTE[i % PALETTE.length]})),
     tx:[]
   });
@@ -587,6 +648,7 @@
     $('#chart-months').innerHTML = chartMonths();
     $('#dash-cats').innerHTML = catBars(st.byCat, false);
     $('#dash-recent').innerHTML = txListHTML(sortTx(S.tx).slice(0, 6), false);
+    dashGoals();
     $('#dash-accounts').innerHTML = S.accounts.map((a, i) => { const b = balance(a.id, end); return `<div class="acc"><span class="sw" style="background:${PALETTE[i % PALETTE.length]}"></span><span class="n">${esc(a.name)}<small>${TYPES[a.type] || ''}</small></span><span class="num sg ${b < 0 ? 'neg' : ''}">${money(b)}</span></div>`; }).join('') || '<div class="empty">Aucun compte</div>';
   }
 
@@ -611,6 +673,119 @@
     const o = $('#ops-sum'); o.textContent = list.length ? 'Total ' + signed(sum) : ''; o.className = 'num sg ' + (sum >= 0 ? 'pos' : 'neg');
   }
 
+  // ---------- objectifs d'épargne ----------
+  // Un objectif est soit lié à un compte (on suit son solde), soit en suivi manuel (montant saved).
+  const goals = () => (S.goals || (S.goals = []));
+  const goalColor = g => PALETTE[(goals().indexOf(g) + 3) % PALETTE.length];
+  const goalSaved = g => g.account && acc(g.account) ? balance(g.account) : (g.saved || 0);
+  const monthLong = k => new Date(k + '-01T12:00').toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
+  // nombre de mois restants pour verser, mois en cours et mois de l'échéance compris
+  const monthsLeft = k => { const [y, m] = k.split('-').map(Number), [ty, tm] = today().split('-').map(Number); return (y - ty) * 12 + (m - tm) + 1; };
+  // ce qui entre chaque mois sur le compte lié grâce aux opérations récurrentes
+  function goalPace(g){
+    if (!g.account) return 0;
+    return Math.round(recs().reduce((sum, r) => {
+      let sign = 0;
+      if (r.type === 'tr') sign = (r.to === g.account) - (r.account === g.account);
+      else if (r.account === g.account) sign = r.type === 'inc' ? 1 : -1;
+      return sum + sign * r.amount * (r.freq === 'week' ? 52 / 12 : r.freq === 'year' ? 1 / 12 : 1);
+    }, 0));
+  }
+  function goalStatus(g){
+    const saved = goalSaved(g), left = g.target - saved, pace = goalPace(g);
+    if (left <= 0) return {cls:'good', txt:'🎉 Objectif atteint !'};
+    if (g.deadline){
+      const n = monthsLeft(g.deadline);
+      if (n <= 0) return {cls:'warn', txt:`Échéance dépassée — il manque <b>${money(left)}</b>`};
+      const need = Math.ceil(left / n / 100) * 100; // arrondi à l'euro supérieur
+      const until = n === 1 ? 'ce mois-ci' : `chaque mois jusqu'à fin ${monthLong(g.deadline)}`;
+      if (pace > 0 && pace >= need) return {cls:'good', txt:`✓ Vos virements récurrents (${money(pace)}/mois) suffisent pour fin ${monthLong(g.deadline)}`};
+      if (pace > 0) return {cls:'warn', txt:`Il faut <b>${money(need)}</b> ${until} : vos virements récurrents (${money(pace)}/mois) ne suffisent pas`};
+      return {cls:'', txt:`Mettre <b>${money(need)}</b> ${until}`};
+    }
+    if (pace > 0) return {cls:'', txt:`À ${money(pace)}/mois, atteint vers <b>${monthLong(shiftMonth(ym(today()), Math.ceil(left / pace)))}</b>`};
+    return {cls:'', txt:`Encore <b>${money(left)}</b> à mettre de côté`};
+  }
+  function goalCard(g){
+    const saved = goalSaved(g), pct = g.target ? Math.max(0, Math.min(100, saved / g.target * 100)) : 0, st = goalStatus(g), a = acc(g.account);
+    const src = a ? 'Suit le solde de ' + esc(a.name) : 'Suivi manuel';
+    return `<div class="card goal ${saved >= g.target ? 'done' : ''}">
+      <div class="head"><div><h3>${esc(g.name)}</h3><small>${src}${g.deadline ? ' · pour fin ' + monthLong(g.deadline) : ''}</small></div><button class="icon" data-goal-edit="${g.id}" aria-label="Modifier l'objectif">${PEN}</button></div>
+      <div class="amt num">${money(saved)} <span>/ ${money(g.target)} · ${Math.floor(pct)} %</span></div>
+      <div class="tr" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}"><div class="fi" style="width:${pct}%; background:${goalColor(g)}"></div></div>
+      <div class="st ${st.cls}">${st.txt}</div>
+      ${a ? '' : `<div class="acts2"><button class="btn" data-goal-add="${g.id}">Ajouter</button><button class="btn ghost" data-goal-sub="${g.id}">Retirer</button></div>`}
+    </div>`;
+  }
+  function renderGoals(){
+    $('#goal-list').innerHTML = goals().length ? goals().map(goalCard).join('')
+      : '<div class="card empty" style="grid-column:1/-1"><b>Aucun objectif pour l\'instant</b>Vacances, fonds d\'urgence, nouvel ordinateur… Fixez un montant et, si vous voulez, une date : l\'app calcule combien mettre de côté chaque mois.</div>';
+  }
+  function dashGoals(){
+    $('#dash-goals').innerHTML = goals().length ? goals().map(g => {
+      const saved = goalSaved(g), pct = g.target ? Math.max(0, Math.min(100, saved / g.target * 100)) : 0;
+      return `<div class="bar"><div class="t"><span>${esc(g.name)}</span><span class="num muted">${Math.floor(pct)} %</span></div><div class="tr"><div class="fi" style="width:${pct}%; background:${saved >= g.target ? 'var(--ok)' : goalColor(g)}"></div></div><div class="muted" style="font-size:12px; margin-top:3px">${money(saved)} sur ${money(g.target)}</div></div>`;
+    }).join('') : '<div class="empty" style="grid-column:1/-1; padding:12px"><button class="btn ghost" data-goto="goals">Fixer un premier objectif</button></div>';
+  }
+
+  // dialogue objectif
+  const dGoal = $('#dlg-goal'), fGoal = $('#goal-form');
+  let editingGoal = null;
+  function syncGoalSource(){
+    const a = acc(fGoal.account.value);
+    $('#goal-saved-f').hidden = !!a;
+    $('#goal-source-hint').textContent = a ? `La progression suit le solde du compte (${money(balance(a.id))} aujourd'hui). Idéal pour un livret dédié.` : 'Vous indiquez vous-même ce que vous mettez de côté, avec « Ajouter » et « Retirer ».';
+  }
+  function openGoal(g){
+    editingGoal = g || null;
+    $('#goal-title').textContent = g ? 'Modifier l\'objectif' : 'Nouvel objectif';
+    $('#goal-del').hidden = !g;
+    fillSelect(fGoal.account, S.accounts.map(a => [a.id, 'Solde du compte ' + a.name]), 'Suivi manuel');
+    fGoal.name.value = g ? g.name : '';
+    fGoal.target.value = g ? (g.target / 100).toFixed(2).replace('.', ',') : '';
+    fGoal.deadline.value = g && g.deadline || '';
+    fGoal.deadline.min = ym(today());
+    fGoal.account.value = g && acc(g.account) ? g.account : (!g && S.accounts.find(a => a.type === 'epargne' && !goals().some(x => x.account === a.id)) || {id:''}).id;
+    fGoal.saved.value = g && g.saved ? (g.saved / 100).toFixed(2).replace('.', ',') : '';
+    syncGoalSource();
+    dGoal.showModal();
+    if (!g) fGoal.name.focus();
+  }
+  fGoal.account.addEventListener('change', syncGoalSource);
+  fGoal.target.addEventListener('input', () => fGoal.target.setCustomValidity(''));
+  fGoal.addEventListener('submit', e => {
+    const target = Math.abs(toCents(fGoal.target.value));
+    if (!target){ e.preventDefault(); fGoal.target.setCustomValidity('Montant invalide'); fGoal.target.reportValidity(); return; }
+    const saved = fGoal.saved.value.trim() ? Math.abs(toCents(fGoal.saved.value)) || 0 : 0;
+    const data = {name:fGoal.name.value.trim(), target, deadline:fGoal.deadline.value || '', account:fGoal.account.value, saved:fGoal.account.value ? (editingGoal && editingGoal.saved || 0) : saved};
+    if (editingGoal) Object.assign(editingGoal, data); else goals().push({id:uid(), created:Date.now(), ...data});
+    save(); render(); toast(editingGoal ? 'Objectif modifié' : 'Objectif créé');
+  });
+  $('#goal-del').addEventListener('click', () => {
+    if (!editingGoal || !confirm(`Supprimer l'objectif « ${editingGoal.name} » ? Vos comptes et opérations ne changent pas.`)) return;
+    S.goals = goals().filter(g => g !== editingGoal); save(); dGoal.close(); render(); toast('Objectif supprimé');
+  });
+  $('#goal-new').addEventListener('click', () => openGoal());
+
+  // versement / retrait sur un objectif en suivi manuel
+  const dContrib = $('#dlg-contrib'), fContrib = $('#contrib-form');
+  let contrib = null;
+  function openContrib(g, sign){
+    contrib = {g, sign};
+    $('#contrib-title').textContent = (sign > 0 ? 'Ajouter à « ' : 'Retirer de « ') + g.name + ' »';
+    $('#contrib-ok').textContent = sign > 0 ? 'Ajouter' : 'Retirer';
+    fContrib.reset(); dContrib.showModal(); fContrib.amount.focus();
+  }
+  fContrib.amount.addEventListener('input', () => fContrib.amount.setCustomValidity(''));
+  fContrib.addEventListener('submit', e => {
+    const v = Math.abs(toCents(fContrib.amount.value));
+    if (!v){ e.preventDefault(); fContrib.amount.setCustomValidity('Montant invalide'); fContrib.amount.reportValidity(); return; }
+    const {g, sign} = contrib, before = g.saved || 0;
+    g.saved = Math.max(0, before + sign * v);
+    save(); render();
+    toast(sign > 0 && before < g.target && g.saved >= g.target ? `🎉 Objectif « ${g.name} » atteint !` : sign > 0 ? `${money(v)} ajoutés` : `${money(before - g.saved)} retirés`);
+  });
+
   function renderBudgets(){
     $('.month-label2').textContent = monthName(month);
     $('#budget-bars').innerHTML = catBars(monthStats(month).byCat, true);
@@ -634,7 +809,7 @@
   }
 
   function render(){
-    ({dash:renderDash, ops:renderOps, budgets:renderBudgets, accounts:renderAccounts, settings:renderSettings})[view]();
+    ({dash:renderDash, ops:renderOps, budgets:renderBudgets, goals:renderGoals, accounts:renderAccounts, settings:renderSettings})[view]();
   }
   function go(v){
     view = v;
@@ -751,6 +926,7 @@
     const a = editingAcc; if (!a) return;
     const n = S.tx.filter(t => t.account === a.id || t.to === a.id).length;
     if (!confirm(n ? `Supprimer « ${a.name} » et ses ${n} opération(s) ?` : `Supprimer « ${a.name} » ?`)) return;
+    goals().forEach(g => { if (g.account === a.id){ g.saved = Math.max(0, balance(a.id)); g.account = ''; } });
     S.tx = S.tx.filter(t => t.account !== a.id && t.to !== a.id);
     S.recurring = recs().filter(r => r.account !== a.id && r.to !== a.id);
     S.accounts = S.accounts.filter(x => x !== a); save(); dAcc.close(); render();
@@ -764,6 +940,9 @@
     else if ('new' in b.dataset) openTx();
     else if (b.dataset.edit) openTx(S.tx.find(t => t.id === b.dataset.edit));
     else if (b.dataset.recEdit) openTx(null, recs().find(r => r.id === b.dataset.recEdit));
+    else if (b.dataset.goalEdit) openGoal(goals().find(g => g.id === b.dataset.goalEdit));
+    else if (b.dataset.goalAdd) openContrib(goals().find(g => g.id === b.dataset.goalAdd), 1);
+    else if (b.dataset.goalSub) openContrib(goals().find(g => g.id === b.dataset.goalSub), -1);
     else if (b.dataset.month){ month = shiftMonth(month, +b.dataset.month); render(); }
     else if ('close' in b.dataset) b.closest('dialog').close();
     else if (b.dataset.accEdit) openAcc(acc(b.dataset.accEdit));
@@ -926,6 +1105,10 @@
     rule(1, 'Salaire', 2700, 'inc', 'Salaire'); rule(3, 'Loyer', 820, 'exp', 'Logement');
     rule(5, 'Forfait mobile', 15.99, 'exp', 'Abonnements'); rule(6, 'Streaming', 13.49, 'exp', 'Abonnements');
     rule(10, 'Pass Navigo', 86.4, 'exp', 'Transports'); rule(2, 'Épargne mensuelle', 200, 'tr', '', {to:liv.id});
+    const goal = (name, target, extra) => goals().push({id:uid(), created:Date.now(), name, target:target * 100, deadline:'', account:'', saved:0, ...extra});
+    goal('Fonds d\'urgence', 10000, {account:liv.id});
+    goal('Vacances d\'été', 1500, {saved:65000, deadline:shiftMonth(ym(today()), 8)});
+    goal('Nouvel ordinateur', 1200, {saved:30000});
     save(); render(); toast('Données d\'exemple chargées');
   });
 
