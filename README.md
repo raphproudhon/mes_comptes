@@ -9,6 +9,7 @@ Un seul fichier HTML, sans build. Les données sont enregistrées dans le naviga
 - **Tableau de bord** : solde total, revenus, dépenses et épargne du mois, comparaison au mois précédent, graphique sur 12 mois, dépenses par catégorie.
 - **Opérations** : dépenses, revenus, virements entre comptes ; recherche et filtres ; catégorie reprise automatiquement d'après le libellé.
 - **Budgets** : plafond mensuel par catégorie avec suivi du dépassement.
+- **Opérations récurrentes** : chaque semaine, mois ou année (loyer, salaire, abonnements, virement d'épargne). Les échéances sont ajoutées automatiquement à l'ouverture de l'app, y compris celles manquées ; une modification ne touche que les échéances à venir.
 - **Comptes multiples** : courant, épargne, espèces, carte, investissement.
 - **Import de relevés bancaires CSV** (séparateur `;` ou `,`, montant ou débit/crédit, dates JJ/MM/AAAA ou AAAA-MM-JJ), doublons ignorés.
 - **Synchronisation entre appareils** : connexion par email + mot de passe ou par lien magique, mises à jour en direct, fonctionne hors ligne.
@@ -39,6 +40,7 @@ Seuls les comptes créés à l'étape 3 peuvent se connecter.
 - Hors ligne, les modifications s'accumulent et partent au retour du réseau.
 - Si deux appareils ont modifié les données pendant une coupure, **la version la plus récente l'emporte**.
 - À la première connexion d'un appareil qui a déjà des données, l'app demande lesquelles garder.
+- Les opérations récurrentes ont un identifiant déterministe (règle + date) : deux appareils qui génèrent la même échéance produisent la même opération, jamais un doublon. Connecté, l'app récupère d'abord la version en ligne avant de les générer.
 
 ## Structure
 

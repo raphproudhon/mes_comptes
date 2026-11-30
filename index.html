@@ -163,6 +163,21 @@
   .login-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; align-items:end;}
   .login-grid .row{grid-column:1/-1;}
   @media (max-width:520px){ .login-grid{grid-template-columns:1fr;} }
+  details.recs{margin-bottom:14px;}
+  details.recs summary{list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px;}
+  details.recs summary::-webkit-details-marker{display:none;}
+  details.recs summary h3{margin:0;}
+  details.recs summary .chev{transition:transform .2s; color:var(--muted);}
+  details.recs[open] summary .chev{transform:rotate(90deg);}
+  details.recs summary .row{flex-wrap:nowrap; gap:6px;}
+  .rec-sum{font-family:'Space Grotesk',sans-serif; font-size:13px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums;}
+  .hint{display:block; font-size:12px; color:var(--muted); margin-top:4px; min-height:1em;}
+  /* récurrence : montant sur la ligne du nom, description en pleine largeur dessous */
+  .tx.rec{grid-template-columns:34px 1fr auto;}
+  .tx.rec .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px;}
+  .tx.rec .top b{min-width:0;}
+  @media (max-width:520px){ .tx.rec{grid-template-columns:30px 1fr 26px;} }
+  .rec-note{font-size:12.5px; color:var(--muted); background:var(--soft); border-radius:8px; padding:8px 10px; margin-bottom:12px;}
   .note{font-size:13.5px; margin-top:10px; padding:10px 12px; border-radius:9px; background:var(--soft);}
 </style>
 </head>
@@ -217,6 +232,10 @@
       <h2>Opérations</h2>
       <div class="row"><button class="btn ghost" id="export-csv">Exporter CSV</button><button class="btn" data-new>Nouvelle opération</button></div>
     </div>
+    <details class="card recs" id="recs">
+      <summary><h3>Opérations récurrentes</h3><span class="row"><span class="rec-sum" id="rec-sum"></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></span></summary>
+      <ul class="txlist" id="rec-list" style="margin-top:8px"></ul>
+    </details>
     <div class="filters">
       <input class="q" type="search" id="f-q" placeholder="Rechercher un libellé…" aria-label="Rechercher">
       <select id="f-acc" aria-label="Compte"></select>
@@ -320,6 +339,7 @@
 <dialog id="dlg-tx">
   <form method="dialog" id="tx-form">
     <h3 id="tx-title">Nouvelle opération</h3>
+    <p class="rec-note" id="tx-rec-note" hidden>↻ Occurrence d'une opération récurrente : cette modification ne concerne que celle-ci. Pour changer les suivantes, modifiez la récurrence dans Opérations.</p>
     <div class="seg" role="radiogroup" aria-label="Type d'opération">
       <label><input type="radio" name="type" value="exp" checked><span>Dépense</span></label>
       <label><input type="radio" name="type" value="inc"><span>Revenu</span></label>
@@ -327,7 +347,7 @@
     </div>
     <div class="cols">
       <div class="field"><label for="tx-amount">Montant (€)</label><input id="tx-amount" name="amount" inputmode="decimal" required placeholder="0,00" autocomplete="off"></div>
-      <div class="field"><label for="tx-date">Date</label><input id="tx-date" name="date" type="date" required></div>
+      <div class="field"><label for="tx-date" id="tx-date-l">Date</label><input id="tx-date" name="date" type="date" required></div>
     </div>
     <div class="field"><label for="tx-label">Libellé</label><input id="tx-label" name="label" required placeholder="Ex. Courses, Loyer…" list="labels" autocomplete="off"><datalist id="labels"></datalist></div>
     <div class="cols">
@@ -335,6 +355,9 @@
       <div class="field" id="tx-cat-f"><label for="tx-cat">Catégorie</label><select id="tx-cat" name="cat"></select></div>
       <div class="field" id="tx-to-f" hidden><label for="tx-to">Vers le compte</label><select id="tx-to" name="to"></select></div>
     </div>
+    <div class="field" id="tx-rep-f"><label for="tx-rep">Répéter</label>
+      <select id="tx-rep" name="rep"><option value="">Jamais</option><option value="week">Chaque semaine</option><option value="month">Chaque mois</option><option value="year">Chaque année</option></select>
+      <span class="hint" id="tx-rep-hint"></span></div>
     <div class="dlg-actions">
       <button type="button" class="btn danger" id="tx-del" hidden>Supprimer</button>
       <button type="button" class="btn ghost" data-close>Annuler</button>
@@ -392,6 +415,7 @@
   const fresh = () => ({
     v:1,
     accounts:[{id:uid(), name:'Compte courant', type:'courant', initial:0}],
+    recurring:[],
     cats: DEFAULT_CATS.map(([name, kind, budget], i) => ({id:uid(), name, kind, budget, color:PALETTE[i % PALETTE.length]})),
     tx:[]
   });
@@ -445,7 +469,61 @@
     const letter = t.type === 'tr' ? '⇄' : esc((c ? c.name : '?')[0]);
     const sub = t.type === 'tr' ? `${esc(a ? a.name : '?')} → ${esc(to ? to.name : '?')}` : `${esc(c ? c.name : 'Sans catégorie')} · ${esc(a ? a.name : '?')}`;
     const amt = t.type === 'tr' ? `<span class="am num muted">${money(t.amount)}</span>` : `<span class="am num ${t.type === 'inc' ? 'pos' : ''}">${signed(txSigned(t))}</span>`;
-    return `<li class="tx"><span class="dot" style="background:${color}">${letter}</span><span class="lb"><b>${esc(t.label)}</b><small>${sub}</small></span>${amt}<span class="acts"><button class="icon" data-edit="${t.id}" aria-label="Modifier">${PEN}</button></span></li>`;
+    return `<li class="tx"><span class="dot" style="background:${color}">${letter}</span><span class="lb"><b>${esc(t.label)}</b><small>${t.rec ? '<span title="Opération récurrente">↻ </span>' : ''}${sub}</small></span>${amt}<span class="acts"><button class="icon" data-edit="${t.id}" aria-label="Modifier">${PEN}</button></span></li>`;
+  }
+
+  // ---------- opérations récurrentes ----------
+  // Une règle = le modèle d'une opération + sa fréquence + sa prochaine échéance (next).
+  // À chaque échéance passée, une opération est créée avec un id déterministe (r-<règle>-<date>) :
+  // deux appareils qui la génèrent chacun de leur côté produisent la même, jamais un doublon.
+  const recs = () => (S.recurring || (S.recurring = []));
+  const fmtDay = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', {day:'numeric', month:'short', year:'numeric'});
+  function advance(d, freq, day){
+    const [y, m, dd] = d.split('-').map(Number);
+    const lastDay = (yy, mi) => new Date(Date.UTC(yy, mi + 1, 0)).getUTCDate(); // mi : mois 0-11
+    let dt;
+    if (freq === 'week') dt = new Date(Date.UTC(y, m - 1, dd + 7));
+    else if (freq === 'month') dt = new Date(Date.UTC(y, m, Math.min(day, lastDay(y, m))));
+    else dt = new Date(Date.UTC(y + 1, m - 1, Math.min(day, lastDay(y + 1, m - 1))));
+    return dt.toISOString().slice(0, 10);
+  }
+  function freqText(r){
+    const d = new Date(r.next + 'T12:00');
+    if (r.freq === 'week') return 'Chaque ' + d.toLocaleDateString('fr-FR', {weekday:'long'});
+    if (r.freq === 'month') return 'Chaque mois, le ' + (r.day === 1 ? '1er' : r.day);
+    return 'Chaque année, le ' + (r.day === 1 ? '1er' : r.day) + ' ' + d.toLocaleDateString('fr-FR', {month:'long'});
+  }
+  // crée les opérations dont l'échéance est arrivée ; renvoie leur nombre
+  function runRecurring(){
+    const t = today(); let n = 0;
+    for (const r of recs()){
+      for (let guard = 0; r.next <= t && guard < 1000; guard++){
+        const id = 'r-' + r.id + '-' + r.next;
+        if (!S.tx.some(x => x.id === id)){
+          S.tx.push({id, created:Date.now(), rec:r.id, type:r.type, amount:r.amount, date:r.next, label:r.label, account:r.account, cat:r.cat, to:r.to});
+          n++;
+        }
+        r.next = advance(r.next, r.freq, r.day);
+      }
+    }
+    if (n){ save(); render(); toast(n === 1 ? '1 opération récurrente ajoutée' : n + ' opérations récurrentes ajoutées'); }
+    return n;
+  }
+  // équivalent mensuel, pour le résumé
+  const perMonth = r => r.type === 'tr' ? 0 : (r.type === 'inc' ? 1 : -1) * r.amount * (r.freq === 'week' ? 52 / 12 : r.freq === 'year' ? 1 / 12 : 1);
+  function renderRecs(){
+    const list = recs().slice().sort((a, b) => a.next.localeCompare(b.next));
+    const net = Math.round(list.reduce((s, r) => s + perMonth(r), 0));
+    $('#rec-sum').textContent = list.length ? `${list.length} · ${signed(net)} / mois` : 'aucune';
+    $('#rec-list').innerHTML = list.length ? list.map(r => {
+      const c = cat(r.cat), a = acc(r.account), to = acc(r.to);
+      const color = r.type === 'tr' ? 'var(--muted)' : (c ? c.color : 'var(--muted)');
+      // texte court pour les petits écrans : compte seulement s'il y en a plusieurs, année seulement si ce n'est pas l'actuelle
+      const where = r.type === 'tr' ? ` · ${esc(a ? a.name : '?')} → ${esc(to ? to.name : '?')}` : S.accounts.length > 1 ? ' · ' + esc(a ? a.name : '?') : '';
+      const nextTxt = r.next.slice(0, 4) === today().slice(0, 4) ? new Date(r.next + 'T12:00').toLocaleDateString('fr-FR', {day:'numeric', month:'short'}) : fmtDay(r.next);
+      const amt = r.type === 'tr' ? `<span class="am num muted">${money(r.amount)}</span>` : `<span class="am num ${r.type === 'inc' ? 'pos' : ''}">${signed(r.type === 'inc' ? r.amount : -r.amount)}</span>`;
+      return `<li class="tx rec"><span class="dot" style="background:${color}">↻</span><span class="lb"><span class="top"><b>${esc(r.label)}</b>${amt}</span><small>${freqText(r)} · prochaine le ${nextTxt}${where}</small></span><span class="acts"><button class="icon" data-rec-edit="${r.id}" aria-label="Modifier la récurrence">${PEN}</button></span></li>`;
+    }).join('') : '<li class="empty"><b>Aucune opération récurrente</b>Loyer, salaire, abonnements… Choisissez « Répéter » en créant une opération.</li>';
   }
   function txListHTML(list, grouped){
     if (!list.length) return '<li class="empty"><b>Aucune opération</b>Ajoutez-en une avec le bouton +</li>';
@@ -518,6 +596,7 @@
     if ([...sel.options].some(o => o.value === v)) sel.value = v;
   }
   function renderOps(){
+    renderRecs();
     fillSelect($('#f-acc'), S.accounts.map(a => [a.id, a.name]), 'Tous les comptes');
     fillSelect($('#f-cat'), S.cats.map(c => [c.id, c.name]).concat([['__tr', 'Virements']]), 'Toutes catégories');
     const q = $('#f-q').value.trim().toLowerCase(), fa = $('#f-acc').value, fc = $('#f-cat').value, fm = $('#f-month').value;
@@ -566,7 +645,11 @@
 
   // ---------- dialogue opération ----------
   const dTx = $('#dlg-tx'), fTx = $('#tx-form');
-  let editing = null;
+  let editing = null, editingRec = null;
+  function repHint(){
+    const f = fTx.rep.value, d = fTx.date.value;
+    $('#tx-rep-hint').textContent = f && d ? 'Puis le ' + fmtDay(advance(d, f, +d.slice(8))) + (d < today() ? ' — les échéances passées depuis le ' + fmtDay(d) + ' seront ajoutées' : '') : '';
+  }
   function syncTxType(){
     const type = fTx.type.value;
     $('#tx-cat-f').hidden = type === 'tr';
@@ -574,14 +657,21 @@
     $('#tx-acc-l').textContent = type === 'tr' ? 'Depuis le compte' : 'Compte';
     fillSelect($('#tx-cat'), S.cats.filter(c => c.kind === (type === 'inc' ? 'inc' : 'exp')).map(c => [c.id, c.name]), 'Sans catégorie');
   }
-  function openTx(t){
+  function openTx(t, rule){
     if (!S.accounts.length){ toast('Créez d\'abord un compte'); go('accounts'); return; }
-    editing = t || null;
+    editing = t || null; editingRec = rule || null;
+    if (rule) t = {...rule, date:rule.next};
     fillSelect($('#tx-acc'), S.accounts.map(a => [a.id, a.name]));
     fillSelect($('#tx-to'), S.accounts.map(a => [a.id, a.name]));
     $('#labels').innerHTML = [...new Set(S.tx.map(x => x.label))].slice(0, 200).map(l => `<option value="${esc(l)}">`).join('');
-    $('#tx-title').textContent = t ? 'Modifier l\'opération' : 'Nouvelle opération';
+    $('#tx-title').textContent = rule ? 'Modifier la récurrence' : t ? 'Modifier l\'opération' : 'Nouvelle opération';
     $('#tx-del').hidden = !t;
+    $('#tx-del').textContent = rule ? 'Arrêter la récurrence' : 'Supprimer';
+    $('#tx-date-l').textContent = rule ? 'Prochaine échéance' : 'Date';
+    $('#tx-rep-f').hidden = !!editing;
+    $('#tx-rec-note').hidden = !(editing && editing.rec && recs().some(r => r.id === editing.rec));
+    fTx.rep.options[0].hidden = fTx.rep.options[0].disabled = !!rule; // une règle se répète forcément ; pour l'arrêter : « Arrêter la récurrence »
+    fTx.rep.value = rule ? rule.freq : '';
     fTx.type.value = t ? t.type : 'exp';
     syncTxType();
     fTx.amount.value = t ? (t.amount / 100).toFixed(2).replace('.', ',') : '';
@@ -590,10 +680,11 @@
     fTx.account.value = t ? t.account : ($('#f-acc').value || S.accounts[0].id);
     fTx.cat.value = t && t.cat ? t.cat : '';
     fTx.to.value = t && t.to ? t.to : (S.accounts[1] || S.accounts[0]).id;
+    repHint();
     dTx.showModal();
     if (!t) fTx.amount.focus();
   }
-  fTx.addEventListener('change', e => { if (e.target.name === 'type') syncTxType(); });
+  fTx.addEventListener('change', e => { if (e.target.name === 'type') syncTxType(); if (e.target.name === 'rep' || e.target.name === 'date') repHint(); });
   // proposer la catégorie déjà utilisée pour ce libellé
   fTx.label.addEventListener('change', () => {
     if (editing || fTx.cat.value) return;
@@ -607,11 +698,33 @@
     if (type === 'tr' && fTx.to.value === fTx.account.value){ e.preventDefault(); toast('Choisissez deux comptes différents'); return; }
     const data = {type, amount, date:fTx.date.value, label:fTx.label.value.trim(), account:fTx.account.value,
       cat: type === 'tr' ? '' : fTx.cat.value, to: type === 'tr' ? fTx.to.value : ''};
-    if (editing) Object.assign(editing, data); else S.tx.push({id:uid(), created:Date.now(), ...data});
-    save(); render(); toast(editing ? 'Opération modifiée' : 'Opération ajoutée');
+    const freq = fTx.rep.value;
+    if (editingRec){
+      // modifier une règle : seules les échéances à venir changent
+      const {date, ...model} = data;
+      Object.assign(editingRec, model, {freq, next:date, day:+date.slice(8)});
+      save(); runRecurring(); render(); toast('Récurrence modifiée');
+      return;
+    }
+    if (editing){ Object.assign(editing, data); save(); render(); toast('Opération modifiée'); return; }
+    if (freq){
+      // nouvelle récurrence : la première échéance est la date choisie
+      const {date, ...model} = data;
+      recs().push({id:uid(), created:Date.now(), freq, day:+date.slice(8), next:date, ...model});
+      save();
+      if (!runRecurring()){ render(); toast('Récurrence créée : première échéance le ' + fmtDay(date)); }
+      return;
+    }
+    S.tx.push({id:uid(), created:Date.now(), ...data});
+    save(); render(); toast('Opération ajoutée');
   });
   fTx.amount.addEventListener('input', () => fTx.amount.setCustomValidity(''));
   $('#tx-del').addEventListener('click', () => {
+    if (editingRec){
+      if (!confirm(`Arrêter la récurrence « ${editingRec.label} » ? Les opérations déjà passées sont conservées.`)) return;
+      S.recurring = recs().filter(r => r !== editingRec); save(); dTx.close(); render(); toast('Récurrence arrêtée');
+      return;
+    }
     if (!editing || !confirm('Supprimer cette opération ?')) return;
     S.tx = S.tx.filter(x => x !== editing); save(); dTx.close(); render(); toast('Opération supprimée');
   });
@@ -639,6 +752,7 @@
     const n = S.tx.filter(t => t.account === a.id || t.to === a.id).length;
     if (!confirm(n ? `Supprimer « ${a.name} » et ses ${n} opération(s) ?` : `Supprimer « ${a.name} » ?`)) return;
     S.tx = S.tx.filter(t => t.account !== a.id && t.to !== a.id);
+    S.recurring = recs().filter(r => r.account !== a.id && r.to !== a.id);
     S.accounts = S.accounts.filter(x => x !== a); save(); dAcc.close(); render();
   });
 
@@ -649,6 +763,7 @@
     else if (b.dataset.goto) go(b.dataset.goto);
     else if ('new' in b.dataset) openTx();
     else if (b.dataset.edit) openTx(S.tx.find(t => t.id === b.dataset.edit));
+    else if (b.dataset.recEdit) openTx(null, recs().find(r => r.id === b.dataset.recEdit));
     else if (b.dataset.month){ month = shiftMonth(month, +b.dataset.month); render(); }
     else if ('close' in b.dataset) b.closest('dialog').close();
     else if (b.dataset.accEdit) openAcc(acc(b.dataset.accEdit));
@@ -656,6 +771,7 @@
       const c = cat(b.dataset.catDel), n = S.tx.filter(t => t.cat === c.id).length;
       if (!confirm(n ? `Supprimer « ${c.name} » ? Ses ${n} opération(s) passeront en « Sans catégorie ».` : `Supprimer « ${c.name} » ?`)) return;
       S.tx.forEach(t => { if (t.cat === c.id) t.cat = ''; });
+      recs().forEach(r => { if (r.cat === c.id) r.cat = ''; });
       S.cats = S.cats.filter(x => x !== c); save(); render();
     }
   });
@@ -802,6 +918,14 @@
       add(d(2), 'Épargne mensuelle', 200, 'tr', '', {to:liv.id});
     }
     S.tx = S.tx.filter(t => t.date <= today());
+    const rule = (dd, label, eurs, type, catName, extra) => {
+      let next = `${ym(today())}-${String(dd).padStart(2, '0')}`;
+      if (next <= today()) next = advance(next, 'month', dd);
+      recs().push({id:uid(), created:Date.now(), freq:'month', day:dd, next, type, amount:Math.round(eurs * 100), label, account:cc.id, cat:catName ? C(catName) : '', to:'', ...extra});
+    };
+    rule(1, 'Salaire', 2700, 'inc', 'Salaire'); rule(3, 'Loyer', 820, 'exp', 'Logement');
+    rule(5, 'Forfait mobile', 15.99, 'exp', 'Abonnements'); rule(6, 'Streaming', 13.49, 'exp', 'Abonnements');
+    rule(10, 'Pass Navigo', 86.4, 'exp', 'Transports'); rule(2, 'Épargne mensuelle', 200, 'tr', '', {to:liv.id});
     save(); render(); toast('Données d\'exemple chargées');
   });
 
@@ -896,8 +1020,10 @@
     channel = sb.channel('mes-comptes-' + user.id)
       .on('postgres_changes', {event:'*', schema:'public', table:TABLE, filter:'user_id=eq.' + user.id}, () => queue(pull))
       .subscribe();
-    queue(pull);
+    tick();
   }
+  // échéances récurrentes : connecté, on récupère d'abord la version en ligne pour ne pas l'écraser
+  const tick = () => user ? queue(pull).then(runRecurring) : runRecurring();
   async function initSync(){
     let cfg;
     try {
@@ -905,10 +1031,12 @@
       if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw 0;
       const {createClient} = await import(SUPABASE_JS);
       sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-    } catch (e) { sb = null; showSyncUI(); return setStatus('off'); }
+    } catch (e) { sb = null; showSyncUI(); setStatus('off'); return runRecurring(); }
     showSyncUI();
+    let first = true;
     sb.auth.onAuthStateChange((event, session) => {
       const u = session && session.user || null;
+      if (first){ first = false; if (!u) setTimeout(runRecurring, 0); } // pas connecté : rien à attendre
       if ((u && u.id) === (user && user.id)) return;
       if (user && !u){ SY.lastSynced = 0; saveSY(); } // déconnexion : la prochaine connexion redemandera
       user = u;
@@ -968,11 +1096,14 @@
     if (error){ console.error('mot de passe', error); say(msg, /weak|short|length/i.test((error.code || '') + error.message) ? 'Mot de passe trop faible : 8 caractères minimum.' : 'Changement impossible (' + (error.code || error.message) + ').', true); return; }
     f.reset(); f.hidden = true; say(msg, 'Mot de passe enregistré. Utilisez-le pour vous connecter sur vos autres appareils.');
   });
+  // liste des récurrences : ouverte ou fermée, retenu sur cet appareil
+  try { $('#recs').open = localStorage.getItem(KEY + '-recs-open') === '1'; } catch {}
+  $('#recs').addEventListener('toggle', e => { try { localStorage.setItem(KEY + '-recs-open', e.target.open ? '1' : '0'); } catch {} });
   $('#sync-now').addEventListener('click', () => queue(pull));
   $('#sync-logout').addEventListener('click', async () => { await sb.auth.signOut(); toast('Déconnecté : les données restent sur cet appareil'); });
   addEventListener('online', () => queue(pull));
   addEventListener('offline', () => user && setStatus('offline'));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') queue(pull); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
   $$('dialog').forEach(d => d.addEventListener('close', () => user && queue(pull)));
 
   render();
