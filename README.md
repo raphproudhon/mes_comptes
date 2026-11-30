@@ -11,7 +11,7 @@ Un seul fichier HTML, sans build. Les données sont enregistrées dans le naviga
 - **Budgets** : plafond mensuel par catégorie avec suivi du dépassement.
 - **Comptes multiples** : courant, épargne, espèces, carte, investissement.
 - **Import de relevés bancaires CSV** (séparateur `;` ou `,`, montant ou débit/crédit, dates JJ/MM/AAAA ou AAAA-MM-JJ), doublons ignorés.
-- **Synchronisation entre appareils** : connexion par lien magique, mises à jour en direct, fonctionne hors ligne.
+- **Synchronisation entre appareils** : connexion par email + mot de passe ou par lien magique, mises à jour en direct, fonctionne hors ligne.
 - **Sauvegarde / restauration JSON**, export CSV, thème clair/sombre.
 
 ## Utilisation
@@ -28,7 +28,7 @@ L'app a son propre projet Supabase (adresse et clé publique dans `config.js`).
 1. **Créer la table** : Supabase → **SQL Editor** → **New query** → coller le contenu de [`supabase.sql`](supabase.sql) → **Run**.
 2. **Autoriser l'adresse du site** : **Authentication → URL Configuration** → mettre l'adresse où l'app est en ligne (`https://raphproudhon.github.io/mes_comptes/`) dans **Site URL** et dans **Redirect URLs**.
 3. **Créer son compte** : **Authentication → Users → Add user → Create new user**, avec son email et **Auto Confirm User** coché. L'app ne crée jamais de compte elle-même.
-4. Ouvrir l'app → **Réglages** → saisir son email → cliquer sur le lien reçu, **sur l'appareil à connecter**. À refaire une fois par appareil.
+4. Ouvrir l'app → **Réglages** → email + mot de passe → **Se connecter**. Sans mot de passe (ou en cas d'oubli) : **Recevoir un lien par email**, cliquer dessus **sur l'appareil à connecter**, puis **Changer le mot de passe**. La connexion est mémorisée sur chaque appareil.
 
 Seuls les comptes créés à l'étape 3 peuvent se connecter.
 

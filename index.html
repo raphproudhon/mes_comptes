@@ -28,6 +28,7 @@
     --soft:#26241e; --track:rgba(239,235,226,.08);
   }
   *{box-sizing:border-box; margin:0; padding:0;}
+  [hidden]{display:none !important;}
   body{font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--ink); line-height:1.55; font-weight:400; font-size:15px;}
   h1,h2,h3,.sg{font-family:'Space Grotesk',system-ui,sans-serif; font-weight:600; line-height:1.15;}
   button,input,select{font:inherit; color:inherit;}
@@ -159,6 +160,9 @@
   .syncpill[data-s="err"] i,.syncpill[data-s="offline"] i{background:var(--bad);}
   @keyframes pulse{to{opacity:.3;}}
   @media (max-width:720px){ .syncpill{order:2;} }
+  .login-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; align-items:end;}
+  .login-grid .row{grid-column:1/-1;}
+  @media (max-width:520px){ .login-grid{grid-template-columns:1fr;} }
   .note{font-size:13.5px; margin-top:10px; padding:10px 12px; border-radius:9px; background:var(--soft);}
 </style>
 </head>
@@ -257,18 +261,29 @@
     <div class="card" id="sync-card">
       <h3>Synchronisation entre appareils</h3>
       <div id="sync-out">
-        <p>Connectez-vous avec la même adresse email sur votre ordinateur et votre téléphone : vos comptes y seront identiques et se mettront à jour en direct. Sans connexion, tout reste uniquement sur cet appareil.</p>
-        <form id="sync-login" class="row" style="flex-wrap:nowrap">
-          <input type="email" name="email" required placeholder="votre@email.fr" autocomplete="email" aria-label="Adresse email">
-          <button class="btn" style="flex-shrink:0">Recevoir le lien</button>
+        <p>Connectez-vous avec le même compte sur votre ordinateur et votre téléphone : vos comptes y seront identiques et se mettront à jour en direct. Sans connexion, tout reste uniquement sur cet appareil.</p>
+        <form id="sync-login" class="login-grid">
+          <div><label for="sync-email-in">Email</label><input id="sync-email-in" type="email" name="email" required placeholder="votre@email.fr" autocomplete="username"></div>
+          <div><label for="sync-pass">Mot de passe</label><input id="sync-pass" type="password" name="password" required autocomplete="current-password"></div>
+          <div class="row">
+            <button class="btn" id="sync-pw-btn">Se connecter</button>
+            <button type="button" class="btn ghost" id="sync-link-btn">Recevoir un lien par email</button>
+          </div>
         </form>
+        <p class="muted" style="font-size:12.5px; margin:8px 0 0">Mot de passe oublié ou jamais défini : connectez-vous avec le lien par email, puis choisissez-en un.</p>
         <div class="note" id="sync-msg" hidden></div>
       </div>
       <div id="sync-in" hidden>
         <p>Connecté avec <b id="sync-email" style="color:var(--ink)"></b>. Les modifications sont envoyées automatiquement et restent disponibles hors ligne.</p>
         <p id="sync-last"></p>
         <div class="note" id="sync-err" hidden style="color:var(--bad)"></div>
-        <div class="row"><button class="btn ghost" id="sync-now">Synchroniser maintenant</button><button class="btn ghost" id="sync-logout">Se déconnecter</button></div>
+        <div class="row"><button class="btn ghost" id="sync-now">Synchroniser maintenant</button><button class="btn ghost" id="sync-pw-toggle">Changer le mot de passe</button><button class="btn ghost" id="sync-logout">Se déconnecter</button></div>
+        <form id="sync-pw-form" class="login-grid" hidden style="margin-top:14px">
+          <input type="text" name="username" autocomplete="username" hidden>
+          <div><label for="sync-new-pass">Nouveau mot de passe</label><input id="sync-new-pass" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="8 caractères minimum"></div>
+          <div class="row"><button class="btn">Enregistrer le mot de passe</button></div>
+        </form>
+        <div class="note" id="sync-pw-msg" hidden></div>
       </div>
       <p id="sync-na" hidden>Synchronisation indisponible : le fichier <code>config.js</code> est absent ou la page est ouverte depuis le disque (<code>file://</code>).</p>
     </div>
@@ -871,7 +886,7 @@
     $('#sync-out').hidden = !!user || !sb;
     $('#sync-in').hidden = !user;
     $('#sync-na').hidden = !!sb;
-    if (user) $('#sync-email').textContent = user.email || '';
+    if (user){ $('#sync-email').textContent = user.email || ''; $('#sync-pw-form').username.value = user.email || ''; }
   }
   function onUser(){
     showSyncUI();
@@ -913,14 +928,45 @@
     if (/invalid/i.test(code + m)) return 'Adresse email invalide.' + detail;
     return 'Envoi impossible.' + detail;
   }
-  $('#sync-login').addEventListener('submit', async e => {
+  const loginForm = $('#sync-login');
+  function say(el, text, bad){ el.hidden = false; el.textContent = text; el.style.color = bad ? 'var(--bad)' : ''; }
+  // connexion par mot de passe : immédiate, sans email
+  loginForm.addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target, btn = $('button', f), msg = $('#sync-msg');
+    const btn = $('#sync-pw-btn'), msg = $('#sync-msg');
+    btn.disabled = true; msg.hidden = true;
+    const {error} = await sb.auth.signInWithPassword({email:loginForm.email.value.trim(), password:loginForm.password.value});
+    btn.disabled = false;
+    if (error){
+      console.error('connexion', error);
+      const c = (error.code || '') + (error.message || '');
+      say(msg, /invalid_credentials|invalid login/i.test(c) ? 'Email ou mot de passe incorrect. Mot de passe oublié ? Utilisez « Recevoir un lien par email ».'
+        : /email_not_confirmed|not confirmed/i.test(c) ? 'Ce compte n\'est pas confirmé : cochez « Auto Confirm User » dans Supabase, ou utilisez le lien par email.'
+        : loginError(error).replace('Envoi impossible.', 'Connexion impossible.'), true);
+      return;
+    }
+    loginForm.password.value = '';
+  });
+  // connexion par lien magique : utile la première fois ou en cas d'oubli
+  $('#sync-link-btn').addEventListener('click', async () => {
+    const email = loginForm.email, btn = $('#sync-link-btn'), msg = $('#sync-msg');
+    if (!email.reportValidity()) return;
     btn.disabled = true;
-    const {error} = await sb.auth.signInWithOtp({email:f.email.value.trim(), options:{emailRedirectTo:location.href.split('#')[0], shouldCreateUser:false}});
-    btn.disabled = false; msg.hidden = false;
-    if (error){ console.error('connexion', error); msg.textContent = loginError(error); return; }
-    msg.textContent = 'Lien envoyé. Ouvrez l\'email sur cet appareil et cliquez dessus pour vous connecter.';
+    const {error} = await sb.auth.signInWithOtp({email:email.value.trim(), options:{emailRedirectTo:location.href.split('#')[0], shouldCreateUser:false}});
+    btn.disabled = false;
+    if (error){ console.error('connexion', error); say(msg, loginError(error), true); return; }
+    say(msg, 'Lien envoyé. Ouvrez l\'email sur cet appareil et cliquez dessus pour vous connecter.');
+  });
+  // changement de mot de passe, une fois connecté
+  $('#sync-pw-toggle').addEventListener('click', () => { const f = $('#sync-pw-form'); f.hidden = !f.hidden; if (!f.hidden) f.password.focus(); });
+  $('#sync-pw-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = $('button', f), msg = $('#sync-pw-msg');
+    btn.disabled = true;
+    const {error} = await sb.auth.updateUser({password:f.password.value});
+    btn.disabled = false;
+    if (error){ console.error('mot de passe', error); say(msg, /weak|short|length/i.test((error.code || '') + error.message) ? 'Mot de passe trop faible : 8 caractères minimum.' : 'Changement impossible (' + (error.code || error.message) + ').', true); return; }
+    f.reset(); f.hidden = true; say(msg, 'Mot de passe enregistré. Utilisez-le pour vous connecter sur vos autres appareils.');
   });
   $('#sync-now').addEventListener('click', () => queue(pull));
   $('#sync-logout').addEventListener('click', async () => { await sb.auth.signOut(); toast('Déconnecté : les données restent sur cet appareil'); });
